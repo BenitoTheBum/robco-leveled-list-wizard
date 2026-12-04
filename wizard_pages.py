@@ -124,7 +124,7 @@ class ItemMultiTargetDialog(QDialog):
         self.search = QLineEdit()
         self.search.setPlaceholderText("Filter pools or target lists by faction, role, or EditorID...")
         self.search.textChanged.connect(self._filter)
-        btn_clear = QPushButton("Clear All (Auto Split)")
+        btn_clear = QPushButton("Clear All")
         btn_clear.clicked.connect(self._clear)
         top.addWidget(self.search)
         top.addWidget(btn_clear)

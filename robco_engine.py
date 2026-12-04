@@ -624,7 +624,8 @@ def suggest_targets_heuristic(parsed: dict, counts: dict, open_plugins: set = No
     pname = parsed.get("plugin_name", "")
     is_qw = bool(parsed.get("new_wrld_count") or parsed.get("new_cell_count"))
     parent_lls = parsed.get("item_parent_lls", {})
-    allow_sm = has_supermutant_animation_unlock(open_plugins or set())
+    from .robco_utils import load_wizard_prefs
+    allow_sm = bool(load_wizard_prefs().get("supermutant_equality", False)) or has_supermutant_animation_unlock(open_plugins or set())
 
     agg_targets: List[str] = []
     per_item: Dict[str, List[str]] = {}
@@ -737,8 +738,14 @@ def _ensure_master_pools_ini(ini_dir: str, esl_path: str) -> None:
     if not pool_fids:
         return
     lines = ["; RobCo Master Pool Matrix (Auto-Updated)", ""]
+    try:
+        from .robco_utils import load_wizard_prefs
+        _sm_eq = bool(load_wizard_prefs().get("supermutant_equality", False))
+    except Exception:
+        _sm_eq = False
     for master_fid, subs in MASTER_POOL_SUBSCRIPTIONS.items():
-        valid = [s for s in subs if s[0] in pool_fids]
+        merged = list(subs) + (SUPERMUTANT_EQUALITY_POOLS.get(master_fid, []) if _sm_eq else [])
+        valid = [s for s in merged if s[0] in pool_fids]
         if not valid:
             continue
         fac_key = _FACTION_PREFIX_MAP.get(master_fid, "")

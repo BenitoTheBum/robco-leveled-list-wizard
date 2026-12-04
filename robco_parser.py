@@ -556,7 +556,6 @@ def extract_direct_ll_translations(filepath: str) -> list:
         for st, ch in iter_subrecords(data[24:24 + tes4_size]) if st == b"MAST"
     ]
     mast_count = len(masters)
-    _index_master_ammos(filepath, masters)
     plugin_name = os.path.basename(filepath)
     results = []
 

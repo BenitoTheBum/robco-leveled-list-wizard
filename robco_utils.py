@@ -255,3 +255,24 @@ class WizardSplashDialog:
     def close(self):
         self._dlg.close()
         self._dlg.deleteLater()
+
+
+def purge_wizard_output(organizer) -> None:
+    """Remove generated RobCo INIs and RobCo_AutoSubLists.esp and clear parser caches."""
+    if not organizer:
+        return
+    out_root = os.path.join(organizer.modsPath(), OUTPUT_MOD_NAME)
+    ini_dir = os.path.join(out_root, "F4SE", "Plugins", "RobCo_Patcher", "leveledList")
+    if os.path.isdir(ini_dir):
+        for fn in os.listdir(ini_dir):
+            if fn.lower().endswith(("_robco_ll.ini", "_robco_omod.ini")) or fn.lower() == "robco_masterpools_ll.ini":
+                try: os.remove(os.path.join(ini_dir, fn))
+                except Exception: pass
+    esl_p = os.path.join(out_root, "RobCo_AutoSubLists.esp")
+    if os.path.isfile(esl_p):
+        try: os.remove(esl_p)
+        except Exception: pass
+    from .robco_parser import _PARSE_CACHE, _SCANNED_AMMO_MASTERS
+    _PARSE_CACHE.clear()
+    _SCANNED_AMMO_MASTERS.clear()
+    auto_activate_output(organizer)

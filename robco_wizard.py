@@ -47,7 +47,7 @@ from .wizard_pages import ItemMultiTargetDialog, _describe_record
 class WizardHelpDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("RobCo Leveled List Wizard ? User Guide & FAQ")
+        self.setWindowTitle("RobCo Leveled List Wizard - User Guide & FAQ")
         self.resize(780, 540)
         lay = QVBoxLayout(self)
         tabs = QTabWidget()
@@ -57,7 +57,7 @@ class WizardHelpDialog(QDialog):
 <li><b>Select a Mod:</b> Choose any unpatched mod from the left list (green = ready, gray = already patched or worldspace/utility mod).</li>
 <li><b>Review Detected Items:</b> Check/uncheck individual weapons, armor sets, or NPCs in the center table.</li>
 <li><b>Assign Targets:</b> Use the auto-suggested <i>Virtual Pools</i> (recommended) or pick specific vanilla/overhaul leveled lists.</li>
-<li><b>Generate INI:</b> Click <b>Generate RobCo INI</b>?the wizard writes the INI, updates <code>RobCo_AutoSubLists.esp</code>, and activates the output mod automatically.</li>
+<li><b>Generate INI:</b> Click <b>Generate RobCo INI</b> - the wizard writes the INI, updates <code>RobCo_AutoSubLists.esp</code>, and activates the output mod automatically.</li>
 </ul>
 <h3>Auto-Batch All...</h3>
 <p>Scans every active, unpatched weapon/armor/creature mod in your load order at once. Double-click any row to customize its target lists, level, or spawn weight before generating.</p>"""),
@@ -68,7 +68,7 @@ class WizardHelpDialog(QDialog):
 <li><b>Faction vs. General Ratios:</b> <code>RobCo_MasterPools_LL.ini</code> links faction lists (e.g., Gunners, BoS, Minutemen) to both their faction pool and neutral pools using weighted ratios you can tune anytime.</li>
 </ul>"""),
             ("3. Munitions & Shield", """<h3>Munitions & Exotic Ammo Bundling</h3>
-<p>When <b>Bundle Munitions/Exotic Ammo</b> is enabled, the wizard reads <code>DNAM</code> ammo references and resolves <code>AMMO</code> EditorIDs from active masters like <i>Munitions - An Ammo Expansion.esl</i>. Non-vanilla rounds are injected into vanilla <code>LVLI</code> ammo/loot/vendor lists (<code>LL_Ammo_Any</code>, <code>LL_Loot_Ammo_Small</code>, <code>LL_Vendor_Ammo_Any</code>)?never into weapon or actor lists.</p>
+<p>When <b>Bundle Munitions/Exotic Ammo</b> is enabled, the wizard reads <code>DNAM</code> ammo references and resolves <code>AMMO</code> EditorIDs from active masters like <i>Munitions - An Ammo Expansion.esl</i>. Non-vanilla rounds are injected into vanilla <code>LVLI</code> ammo/loot/vendor lists (<code>LL_Ammo_Any</code>, <code>LL_Loot_Ammo_Small</code>, <code>LL_Vendor_Ammo_Any</code>) - never into weapon or actor lists.</p>
 <h3>RobCo_OverrideShield.esp</h3>
 <p>If an active plugin directly edits a vanilla leveled list, Fallout 4's engine can ignore RobCo Patcher's runtime edits on that list. <code>RobCo_OverrideShield.esp</code> forwards clean vanilla headers at the end of your load order so RobCo Patcher always wins.</p>"""),
             ("4. Addons & Overrides", """<h3>Custom JSON Rules (addons/)</h3>
@@ -214,7 +214,7 @@ class RobCoWizardDialog(QDialog):
         # --- TAB 2: Faction Weight Splits & Pool Matrix ---
         tab2 = QWidget(); t2_lay = QVBoxLayout(tab2)
         t2_lay.setSpacing(8)
-        hdr2 = QLabel("<b>Faction vs. General Spawn Sliders</b> ? Slide left for more neutral wasteland gear, right for more faction-themed gear:")
+        hdr2 = QLabel("<b>Faction vs. General Spawn Sliders</b> - Slide left for more neutral wasteland gear, right for more faction-themed gear:")
         hdr2.setWordWrap(True)
         t2_lay.addWidget(hdr2)
 
@@ -538,13 +538,13 @@ class RobCoWizardDialog(QDialog):
         self.pool_preview.setPlainText(build_master_pool_ini(self._get_ratios(), installed_plugins=act_p, pool_prefix="RobCo_Pool_"))
         if hasattr(self, "tbl_pool_matrix"):
             from .robco_data import MASTER_POOL_SUBSCRIPTIONS
-            from .robco_engine import compute_pool_weights
+            from .robco_engine import compute_pool_weights, _FACTION_PREFIX_MAP
             self.tbl_pool_matrix.setRowCount(0)
             for v_fid, subs in MASTER_POOL_SUBSCRIPTIONS.items():
                 r = self.tbl_pool_matrix.rowCount(); self.tbl_pool_matrix.insertRow(r)
                 self.tbl_pool_matrix.setItem(r, 0, QTableWidgetItem(_FID_TO_LABEL.get(v_fid, v_fid)))
                 self.tbl_pool_matrix.setItem(r, 1, QTableWidgetItem(", ".join(POOL_DESCRIPTIONS.get(f"POOL::{item[0]}", item[0]).split(" -> ")[0] for item in subs)))
-                w_pairs = compute_pool_weights(subs, "Raider", self._get_ratios())
+                w_pairs = compute_pool_weights(subs, _FACTION_PREFIX_MAP.get(v_fid, ""), self._get_ratios())
                 self.tbl_pool_matrix.setItem(r, 2, QTableWidgetItem(", ".join(f"{pn.split('_')[-1]}:{wt}" for pn, wt in w_pairs)))
 
     def _save_ratios(self):
@@ -574,6 +574,25 @@ class RobCoWizardDialog(QDialog):
 
     def _save_patch(self, jump_next: bool = False):
         items = self._get_selected_items()
+        if self.chk_outfit_set.isChecked() and len(items.get("ARMO", [])) > 1:
+            sets = {}
+            for r in items["ARMO"]:
+                if r.get("type") == "ARMO":
+                    role = self._item_roles.get(r.get("form_id", ""), "Outfit Set 1 - Wear Together")
+                    if "random" not in role.lower():
+                        sets.setdefault(role, []).append(r)
+            for s_name, members in sets.items():
+                archs = {m.get("armor_arch", "") for m in members}
+                if "Monolithic Outfit" in archs and ("Underarmor" in archs or "Modular Armor" in archs):
+                    QMessageBox.warning(self, "Incompatible Armor Bundle", f"In '{s_name}', a Monolithic Outfit overlaps Underarmor/Modular Armor.")
+                    return
+                used_mask = 0
+                for m in members:
+                    ms = m.get("armo_slots", 0)
+                    if ms and (used_mask & ms):
+                        QMessageBox.warning(self, "Overlapping Biped Slots", f"In '{s_name}', '{m.get('name')}' shares a biped slot with another piece.")
+                        return
+                    used_mask |= ms
         targets = {"WEAP": [], "ARMO": [], "NPC_": []}
         for k in ("WEAP", "ARMO", "NPC_"):
             for r in items.get(k, []):
@@ -633,12 +652,10 @@ class RobCoWizardDialog(QDialog):
             self.lbl_status.setText(f"Restored {cnt} previously ignored mod(s).")
 
     def _on_purge_output(self):
-        from .batch_dialog import BatchPreviewDialog
-        dlg = BatchPreviewDialog(self.organizer, parent=self, include_script_injected=self.chk_script_inj.isChecked())
-        if hasattr(dlg, "_purge_wizard_output"):
-            dlg._purge_wizard_output()
-            self._populate_mods()
-            self.lbl_status.setText("Purged wizard output & refreshed mod list.")
+        from .robco_utils import purge_wizard_output
+        purge_wizard_output(self.organizer)
+        self._populate_mods()
+        self.lbl_status.setText("Purged wizard output & refreshed mod list.")
 
     def _on_batch_preview(self):
         from .batch_dialog import BatchPreviewDialog
