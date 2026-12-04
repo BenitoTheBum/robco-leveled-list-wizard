@@ -539,6 +539,19 @@ def load_wizard_addons() -> tuple:
             _append_group_items(ARMOR_LISTS, grp, items)
         for grp, items in cfg.get("creature_lists", {}).items():
             _append_group_items(CREATURE_LISTS, grp, items)
+        for pool_id, desc in cfg.get("virtual_pools", {}).items():
+            pid = pool_id if pool_id.startswith("POOL::") else f"POOL::{pool_id}"
+            POOL_DESCRIPTIONS[pid] = str(desc)
+            _FID_TO_LABEL[pid] = str(desc).split(" -> ")[0]
+        for m_fid, subs in cfg.get("pool_subscriptions", {}).items():
+            for entry in subs:
+                if isinstance(entry, (list, tuple)) and len(entry) >= 3:
+                    MASTER_POOL_SUBSCRIPTIONS.setdefault(m_fid, []).append(
+                        (str(entry[0]), str(entry[1]), int(entry[2]), str(entry[3]) if len(entry) > 3 else "")
+                    )
+        for fac, pair in cfg.get("faction_ratios", {}).items():
+            if isinstance(pair, (list, tuple)) and len(pair) >= 2:
+                DEFAULT_FACTION_RATIOS[str(fac)] = (int(pair[0]), int(pair[1]))
         for src_fid, dst_fids in cfg.get("mirror_rules", {}).items():
             mirrors.setdefault(src_fid, []).extend(dst_fids)
         if cfg.get("regional_flavors"):
@@ -586,3 +599,4 @@ def has_supermutant_animation_unlock(active_plugins: set = None, active_mods: li
         if any(t in m.lower() for t in tokens):
             return True
     return False
+

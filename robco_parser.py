@@ -107,6 +107,41 @@ _ENERGY_DAMA_LOW = {0x00060A81, 0x00060A82, 0x00060A85}  # dtEnergy, dtRadiation
 _FIRE_DAMA_LOW = {0x00060A83}  # dtFire
 
 
+_MASTER_AMMO_EDIDS: Dict[str, str] = {}
+_SCANNED_AMMO_MASTERS: set = set()
+
+
+def _index_master_ammos(filepath: str, masters: List[str]) -> None:
+    base_dir = os.path.dirname(filepath)
+    mods_root = os.path.dirname(base_dir)
+    for m in masters:
+        low = m.lower()
+        if low in _SCANNED_AMMO_MASTERS:
+            continue
+        _SCANNED_AMMO_MASTERS.add(low)
+        m_path = os.path.join(base_dir, m)
+        if not os.path.isfile(m_path) and os.path.isdir(mods_root):
+            for sub in os.listdir(mods_root):
+                cand = os.path.join(mods_root, sub, m)
+                if os.path.isfile(cand):
+                    m_path = cand
+                    break
+        if not os.path.isfile(m_path):
+            continue
+        try:
+            with open(m_path, "rb") as f:
+                m_data = f.read()
+            m_is_esl = low.endswith(".esl") or (len(m_data) >= 12 and bool(struct.unpack("<I", m_data[8:12])[0] & 0x00000200))
+            for tag, _, fid, body in iter_plugin_records(m_data):
+                if tag == "AMMO":
+                    masked = (fid & 0x00000FFF) if m_is_esl else (fid & 0x00FFFFFF)
+                    for st, ch in iter_subrecords(body):
+                        if st == b"EDID":
+                            _MASTER_AMMO_EDIDS[f"{low}|0x{masked:06x}"] = ch.rstrip(b"\x00").decode("utf-8", "ignore").lower()
+                            break
+        except Exception:
+            pass
+
 _PARSE_CACHE: Dict[Tuple[str, float, int], dict] = {}
 
 
@@ -144,6 +179,7 @@ def parse_plugin(filepath: str) -> dict:
         for st, ch in iter_subrecords(data[24:24 + tes4_size]) if st == b"MAST"
     ]
     mast_count = len(masters)
+    _index_master_ammos(filepath, masters)
 
     raw_weap, raw_arma, raw_armo, raw_npc, raw_lvli = {}, {}, {}, {}, {}
     kywd_map: Dict[str, str] = {}
@@ -233,6 +269,9 @@ def parse_plugin(filepath: str) -> dict:
                             is_fire = True
             elif stype == b"DNAM":
                 if tag == "WEAP" and len(chunk) >= 72:
+                    d_ammo = struct.unpack("<I", chunk[0:4])[0]
+                    if d_ammo and not ammo_fid:
+                        ammo_fid = resolve_form_id(d_ammo, masters, plugin_name, is_esl)
                     anim_type = chunk[64]
                     w_flags = struct.unpack("<I", chunk[68:72])[0]
                     mag_cap = struct.unpack("<H", chunk[60:62])[0]
@@ -361,7 +400,23 @@ def parse_plugin(filepath: str) -> dict:
         if wt >= 18.0: sc["heavy"] += 2
         elif wt >= 6.0: sc["rifle"] += 1
         elif 0.0 < wt < 4.5: sc["pistol"] += 1
-        blob_w = f"{w['edid']} {w['name']} {w['mesh_path']}".lower()
+        af_low = w.get('ammo_fid', '').lower()
+        af_edid = _MASTER_AMMO_EDIDS.get(af_low, '')
+        if any(k in af_edid for k in ('12g', '20g', '410', 'buckshot', 'slug', 'shell')): sc['shotgun'] += 7
+        if any(k in af_edid for k in ('9mm', '22lr', '32acp', '357', '40sw', '45acp', '57x28', '762x25', 'makarov', 'parabellum', 'pistol', 'revolver')):
+            sc['pistol'] += 4
+            if sc['auto_rifle'] > 0 or has_auto_om: sc['smg'] += 5
+        if any(k in af_edid for k in ('50bmg', '338', '408', 'winmag', 'anti', 'sniper')): sc['sniper'] += 5
+        if any(k in af_edid for k in ('40mm', '25mm', '20mm', 'rocket', 'cannon', 'fuel', 'napalm', '5mm')): sc['heavy'] += 5
+        if any(k in af_edid for k in ('fusion', 'plasma', '2mm', 'gamma', 'cryo', 'alien', 'ec_')): w['is_energy'] = True
+        if any(k in af_edid for k in ('fuel', 'flamer', 'napalm')): w['is_fire'] = True
+        blob_w = f"{w['edid']} {w['name']} {w['mesh_path']} {plugin_name}".lower()
+        if any(k in blob_w for k in ("shotgun", "scattergun", "saiga", "aa12", "jackhammer", "streetsweeper", "sawedoff", "coachgun")): sc["shotgun"] += 6
+        if any(k in blob_w for k in ("smg", "submachine", "grease", "mp40", "mp9", "ppsh", "ump", "tomacuzi", "kiparis", "suomi", "spitfire")): sc["smg"] += 6
+        if any(k in blob_w for k in ("pistol", "revolver", "handgun", "1911", "luger", "sidearm", "mauser", "c96", "that gun", "dom pedro", "lolife")): sc["pistol"] += 5
+        if any(k in blob_w for k in ("sniper", "anti-materiel", "antimateriel", "wa2000", "dks", "rangemaster", "amr")): sc["sniper"] += 5
+        if any(k in blob_w for k in ("minigun", "gatling", "missile", "launcher", "autocannon", "machinegun", "m60", "mg3", "bren", "microgun", "bfg", "stinger", "20mm", "50cal", "50 cal")): sc["heavy"] += 5
+        if any(k in blob_w for k in ("melee", "unarmed", "sword", "knife", "axe", "sledge", "fist", "gauntlet", "sabre", "drill", "blade")): sc["melee"] += 6
         if any(k in blob_w for k in ("gauss", "tesla", "pulse", "laser", "plasma", "alien", "gamma", "cryo")):
             w["is_energy"] = True
         if any(k in blob_w for k in ("flamer", "incinerator", "napalm", "pyro")):
@@ -400,9 +455,25 @@ def parse_plugin(filepath: str) -> dict:
                     raw_armo[r]["name"] if r in raw_armo else (raw_npc[r]["name"] if r in raw_npc else (raw_lvli[r]["edid"] or r if r in raw_lvli else r))
                 ) for r in lv["refs"]
             ]
-            w_cls = next((raw_weap[r]["weap_class"] for r in lv["refs"] if r in raw_weap and raw_weap[r].get("weap_class")), "")
+            def _leaf_w(lf, seen=None):
+                seen = seen or set()
+                if lf in seen or lf not in raw_lvli: return []
+                seen.add(lf)
+                out = []
+                for ref in raw_lvli[lf]["refs"]:
+                    if ref in raw_weap: out.append(raw_weap[ref])
+                    elif ref in raw_lvli: out.extend(_leaf_w(ref, set(seen)))
+                return out
+            child_weaps = _leaf_w(fid)
+            child_armos = [raw_armo[r] for r in lv["refs"] if r in raw_armo]
+            w_cls = next((w["weap_class"] for w in child_weaps if w.get("weap_class")), "")
+            is_en = any(w.get("is_energy") for w in child_weaps)
+            is_fi = any(w.get("is_fire") for w in child_weaps)
+            a_arch = next((a["armor_arch"] for a in child_armos if a.get("armor_arch")), "Modular Armor")
+            am_fid = next((w["ammo_fid"] for w in child_weaps if w.get("ammo_fid")), "")
             root_lvli.append({
-                "weap_class": w_cls if cat == "WEAP" else "", "type": lv.get("type", "LVLI"),
+                "ammo_fid": am_fid if cat == "WEAP" else "", "weap_class": w_cls if cat == "WEAP" else "", "is_energy": is_en, "is_fire": is_fi,
+                "armor_arch": a_arch if cat == "ARMO" else "", "type": lv.get("type", "LVLI"),
                 "category": cat, "form_id": fid, "edid": lv["edid"],
                 "name": f"{lv['edid'] or fid} [Root LVLI - {len(lv['refs'])} entries]",
                 "entry_count": len(lv["refs"]), "child_names": children, "is_unique": is_sec, "stat": 20,
@@ -485,6 +556,7 @@ def extract_direct_ll_translations(filepath: str) -> list:
         for st, ch in iter_subrecords(data[24:24 + tes4_size]) if st == b"MAST"
     ]
     mast_count = len(masters)
+    _index_master_ammos(filepath, masters)
     plugin_name = os.path.basename(filepath)
     results = []
 
@@ -555,4 +627,9 @@ def extract_vmad_ll_injections(plugin_path: str) -> list:
                     seen.add((t_s, i_s))
                     pairs.append((t_s, i_s, 1, 1, 0))
     return pairs
+
+
+
+
+
 

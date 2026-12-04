@@ -217,3 +217,41 @@ def export_active_robco_inis_csv(parent_widget) -> None:
         w.writerow(["Mod Folder", "INI File", "Rule"])
         w.writerows(rows)
     QMessageBox.information(parent_widget, "CSV Exported", f"Exported {len(rows)} active RobCo rules to:\n{path}")
+
+
+class WizardSplashDialog:
+    """Lightweight frameless progress splash shown while scanning plugins and INIs."""
+    def __init__(self, parent=None, title="RobCo Leveled List Wizard", message="Initializing..."):
+        try:
+            from PyQt6.QtCore import Qt
+            from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QProgressBar, QVBoxLayout
+            flags = Qt.WindowType.SplashScreen | Qt.WindowType.WindowStaysOnTopHint
+        except ImportError:
+            from PyQt5.QtCore import Qt
+            from PyQt5.QtWidgets import QApplication, QDialog, QLabel, QProgressBar, QVBoxLayout
+            flags = Qt.SplashScreen | Qt.WindowStaysOnTopHint
+
+        self._app = QApplication.instance()
+        self._dlg = QDialog(parent, flags)
+        self._dlg.setFixedSize(460, 125)
+        self._dlg.setStyleSheet("QDialog { background-color: #161b18; border: 2px solid #39ff14; border-radius: 6px; } QLabel { color: #e0ffe0; } QProgressBar { border: 1px solid #39ff14; border-radius: 3px; text-align: center; color: #ffffff; background: #0d110f; } QProgressBar::chunk { background-color: #2ecc71; }")
+        lay = QVBoxLayout(self._dlg)
+        lbl_t = QLabel(f"<b>{title}</b>")
+        lbl_t.setStyleSheet("color: #39ff14; font-size: 13px;")
+        self._lbl = QLabel(message)
+        self._bar = QProgressBar()
+        self._bar.setRange(0, 0)
+        lay.addWidget(lbl_t); lay.addWidget(self._lbl); lay.addWidget(self._bar)
+        self._dlg.show()
+        if self._app: self._app.processEvents()
+
+    def update(self, message: str, current: int = None, total: int = None):
+        self._lbl.setText(message)
+        if current is not None and total and total > 0:
+            self._bar.setRange(0, total)
+            self._bar.setValue(min(current, total))
+        if self._app: self._app.processEvents()
+
+    def close(self):
+        self._dlg.close()
+        self._dlg.deleteLater()

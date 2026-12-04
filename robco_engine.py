@@ -634,7 +634,8 @@ def suggest_targets_heuristic(parsed: dict, counts: dict, open_plugins: set = No
 
     armors = group_armor_sets(parsed.get("armo_list", []))
     all_recs = (
-        parsed.get("weap_families", [])
+        parsed.get("root_lvli", [])
+        + parsed.get("weap_families", [])
         + armors
         + parsed.get("npc_list", [])
     )
@@ -741,7 +742,12 @@ def _ensure_master_pools_ini(ini_dir: str, esl_path: str) -> None:
         if not valid:
             continue
         fac_key = _FACTION_PREFIX_MAP.get(master_fid, "")
-        for p_name, cnt in compute_pool_weights(valid, fac_key, DEFAULT_FACTION_RATIOS):
+        try:
+            from .robco_utils import load_wizard_prefs
+            _saved_r = {k: tuple(v) for k, v in load_wizard_prefs().get("faction_ratios", DEFAULT_FACTION_RATIOS).items()}
+        except Exception:
+            _saved_r = DEFAULT_FACTION_RATIOS
+        for p_name, cnt in compute_pool_weights(valid, fac_key, _saved_r):
             lines.append(f"filterByLLs={master_fid}:addToLLs={pool_fids[p_name]}~1~1~0~{cnt}")
     with open(mp_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
@@ -759,8 +765,7 @@ def write_robco_ini(
     split_factions: bool = True,
     item_factions: dict = None,
     use_all_set: bool = False,
-    item_roles: dict = None,
-) -> bool:
+    item_roles: dict = None, bundle_ammo: bool = False) -> bool:
     """Write *_RobCo_LL.ini supporting POOL::* via RobCo_AutoSubLists.esp, vanilla LVLIs, and Outfit Sets."""
     os.makedirs(ini_dir, exist_ok=True)
     stem = os.path.splitext(plugin_fname)[0]
@@ -779,6 +784,7 @@ def write_robco_ini(
         "",
     ]
     wrote = False
+    _bundled_ammos = set()
     used_pool = False
 
     # Group ARMO into Outfit Sets when use_all_set is enabled
@@ -827,7 +833,17 @@ def write_robco_ini(
                     for _ in range(max(1, wt)):
                         lines.append(f"filterByLLs={rt}:addToLLs={inj_spec}~{max(1, lvl + global_offset)}~1~{chg}")
                         wrote = True
+                        if bundle_ammo and cat == "WEAP":
+                            a_fid, a_cnt = get_bundled_ammo_spec(r)
+                            if a_fid and a_cnt > 0:
+                                m_part, _, f_part = a_fid.lower().partition("|")
+                                norm_a = f"{m_part}|0x{int(f_part, 16):08x}" if f_part.startswith("0x") else a_fid.lower()
+                                if norm_a not in _COMMON_VANILLA_AMMOS:
+                                    _bundled_ammos.add((a_fid, max(1, lvl + global_offset), a_cnt))
 
+    for a_fid, a_lvl, a_cnt in sorted(_bundled_ammos):
+        for ammo_ll in ("Fallout4.esm|0x0002375B", "Fallout4.esm|0x00037043", "Fallout4.esm|0x00083C5E"):
+            lines.append(f"filterByLLs={ammo_ll}:addToLLs={a_fid}~{a_lvl}~{a_cnt}~50")
     if not wrote:
         return False
     with open(os.path.join(ini_dir, f"{stem}_RobCo_LL.ini"), "w", encoding="utf-8") as f:
@@ -879,3 +895,6 @@ def write_omod_ini(plugin_fname: str, mod_name: str, omod_map: dict, ini_dir: st
 
 def prune_missing_masters_from_esl(esl_path: str, active_plugins: set) -> None:
     pass
+
+
+
