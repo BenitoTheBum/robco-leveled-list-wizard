@@ -251,6 +251,8 @@ def parse_plugin(filepath: str) -> dict:
                 ammo_fid = resolve_form_id(af, masters, plugin_name, is_esl)
             elif stype == b"DATA" and tag == "WEAP" and len(chunk) >= 8:
                 _, weap_weight = struct.unpack("<If", chunk[0:8])
+                if len(chunk) >= 14:
+                    stat_val = struct.unpack("<H", chunk[12:14])[0]
             elif stype == b"APPR" and tag in ("WEAP", "ARMO"):
                 for off in range(0, len(chunk) - 3, 4):
                     af = struct.unpack("<I", chunk[off:off + 4])[0]

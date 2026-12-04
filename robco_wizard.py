@@ -57,7 +57,7 @@ class WizardHelpDialog(QDialog):
 <li><b>Select a Mod:</b> Choose any unpatched mod from the left list (green = ready, gray = already patched or worldspace/utility mod).</li>
 <li><b>Review Detected Items:</b> Check/uncheck individual weapons, armor sets, or NPCs in the center table.</li>
 <li><b>Assign Targets:</b> Use the auto-suggested <i>Virtual Pools</i> (recommended) or pick specific vanilla/overhaul leveled lists.</li>
-<li><b>Generate INI:</b> Click <b>Generate RobCo INI</b> - the wizard writes the INI, updates <code>RobCo_AutoSubLists.esp</code>, and activates the output mod automatically.</li>
+<li><b>Generate INI:</b> Click <b>Save Patch</b> - the wizard writes the INI, updates <code>RobCo_AutoSubLists.esp</code>, and activates the output mod automatically.</li>
 </ul>
 <h3>Auto-Batch All...</h3>
 <p>Scans every active, unpatched weapon/armor/creature mod in your load order at once. Double-click any row to customize its target lists, level, or spawn weight before generating.</p>"""),
@@ -81,7 +81,7 @@ class WizardHelpDialog(QDialog):
             ("5. Troubleshooting", """<h3>Common Questions</h3>
 <ul>
 <li><b>Why is a mod missing from Auto-Batch?</b> Mods already referenced in any active <code>*_RobCo_LL.ini</code>, protected overhauls (like <i>Mutant Menagerie</i>), quest-script injectors (unless toggled on), and follower/perk/UI utilities are skipped automatically.</li>
-<li><b>How do I rebuild everything cleanly?</b> Open <b>Auto-Batch All...</b> and click <b>Purge Wizard Output...</b> to clear generated INIs, parser caches, and <code>RobCo_AutoSubLists.esp</code> before regenerating.</li>
+<li><b>How do I rebuild everything cleanly?</b> Click <b>Tools -> Purge Wizard Output...</b> (or use <b>Reset Ignored Mods List...</b> to restore skipped mods) to clear generated INIs, parser caches, and <code>RobCo_AutoSubLists.esp</code> before regenerating.</li>
 <li><b>Where should RobCo_OverrideShield.esp load?</b> Keep it near the bottom of your plugin load order (above bashed/smashed patches if you use them, or at the very bottom).</li>
 </ul>"""),
         ]
@@ -120,7 +120,7 @@ class RobCoWizardDialog(QDialog):
         self._label_map = dict(_FID_TO_LABEL)
 
         self.setWindowTitle("RobCo Leveled List Wizard v0.2.0")
-        self.resize(1280, 740)
+        self.resize(1280, 660)
         if splash: splash.update("Building interface...")
         self._build_ui()
         if splash: splash.update("Indexing active mods & plugins...")
@@ -133,16 +133,16 @@ class RobCoWizardDialog(QDialog):
         top = QHBoxLayout()
         self.search_mod = QLineEdit()
         self.search_mod.setPlaceholderText("Search mods...")
-        self.search_mod.setMaximumWidth(160)
+        self.search_mod.setMaximumWidth(135)
         self.chk_unpatched_only = QCheckBox("Unpatched Only")
-        self.combo_mod = QComboBox()
+        self.combo_mod = QComboBox(); self.combo_mod.setMinimumWidth(160)
         self.combo_plugin = QComboBox()
-        self.combo_plugin.setMaximumWidth(190)
+        self.combo_plugin.setMaximumWidth(165)
 
-        self.btn_next_mod = QPushButton("Next Unpatched >>")
-        self.btn_help = QPushButton("Help / Guide")
+        self.btn_next_mod = QPushButton("Next Unpatched >>"); self.btn_next_mod.setMinimumWidth(135)
+        self.btn_help = QPushButton("Help / Guide"); self.btn_help.setMinimumWidth(95)
         self.btn_help.clicked.connect(lambda: exec_dialog(WizardHelpDialog(self)))
-        self.btn_batch = QPushButton("Auto-Batch All...")
+        self.btn_batch = QPushButton("Auto-Batch All..."); self.btn_batch.setMinimumWidth(125)
         self.btn_tools = QPushButton("Tools")
         tools_menu = QMenu(self.btn_tools)
         tools_menu.addAction("Skip / Ignore Current Mod", self._on_skip_ignore)
@@ -194,21 +194,28 @@ class RobCoWizardDialog(QDialog):
         row_tools.addStretch(); row_tools.addWidget(self.chk_script_inj)
         t1_lay.addLayout(row_tools)
 
-        # Compact Inline Tier, Weight & Bundling Bar
-        tier_box = QHBoxLayout()
+        # Compact 2-Row Tier, Weight & Bundling Bar
+        tier_row1 = QHBoxLayout()
         self.chk_early = QCheckBox("Early (Lvl 1)"); self.chk_mid = QCheckBox("Mid (Lvl 15)"); self.chk_late = QCheckBox("Late (Lvl 30)")
         self.chk_custom = QCheckBox("Custom:")
         self.spin_level = QSpinBox(); self.spin_level.setRange(1, 100); self.spin_level.setValue(1); self.spin_level.setPrefix("Lvl ")
         self.spin_chance = QSpinBox(); self.spin_chance.setRange(0, 99); self.spin_chance.setValue(0); self.spin_chance.setPrefix("Chance ")
         self.spin_weight = QSpinBox(); self.spin_weight.setRange(1, 10); self.spin_weight.setValue(1); self.spin_weight.setPrefix("Wt ")
+        for w in (self.chk_early, self.chk_mid, self.chk_late, self.chk_custom, self.spin_level, self.spin_chance, self.spin_weight):
+            tier_row1.addWidget(w)
+        tier_row1.addStretch()
+        t1_lay.addLayout(tier_row1)
+
+        tier_row2 = QHBoxLayout()
         self.chk_bundle = QCheckBox("1-Mod-1-Vote"); self.chk_bundle.setChecked(True)
         self.chk_outfit_set = QCheckBox("Wear Checked Armors as Set")
         self.chk_bundle_ammo = QCheckBox("Bundle Munitions/Exotic Ammo")
         self.chk_bundle_ammo.setChecked(bool(self.settings.get("bundle_ammo", True)))
         self.chk_bundle_ammo.toggled.connect(lambda c: save_wizard_prefs({"bundle_ammo": bool(c)}))
-        for w in (self.chk_early, self.chk_mid, self.chk_late, self.chk_custom, self.spin_level, self.spin_chance, self.spin_weight, self.chk_bundle, self.chk_outfit_set, self.chk_bundle_ammo):
-            tier_box.addWidget(w)
-        t1_lay.addLayout(tier_box)
+        for w in (self.chk_bundle, self.chk_outfit_set, self.chk_bundle_ammo):
+            tier_row2.addWidget(w)
+        tier_row2.addStretch()
+        t1_lay.addLayout(tier_row2)
         self.main_tabs.addTab(tab1, "1. Items & Target Routing")
 
         # --- TAB 2: Faction Weight Splits & Pool Matrix ---
@@ -321,7 +328,7 @@ class RobCoWizardDialog(QDialog):
             hdr.setSectionResizeMode(1, QHeaderView.Stretch)
             hdr.setSectionResizeMode(2, QHeaderView.Interactive)
             hdr.setSectionResizeMode(3, QHeaderView.Fixed)
-        tree.setColumnWidth(0, 410); tree.setColumnWidth(2, 280); tree.setColumnWidth(3, 185)
+        tree.setColumnWidth(0, 330); tree.setColumnWidth(2, 390); tree.setColumnWidth(3, 175)
         return tree
 
     def _populate_mods(self):
@@ -464,7 +471,7 @@ class RobCoWizardDialog(QDialog):
             it.setData(0, QtUserRole, rec)
             it.setCheckState(0, QtUnchecked if is_skip else (QtChecked if checked else QtUnchecked))
             cw = QWidget(); cl = QHBoxLayout(cw); cl.setContentsMargins(2, 1, 2, 1)
-            lt = QLabel(); bt = QPushButton(); bt.setMaximumWidth(95)
+            lt = QLabel(); bt = QPushButton(); bt.setMinimumWidth(115); bt.setMaximumWidth(125); bt.setStyleSheet("padding: 2px 6px;")
             cl.addWidget(lt, 1); cl.addWidget(bt, 0)
             tree.setItemWidget(it, 2, cw)
             if rec.get("type") == "ARMO" or (rec.get("type") == "LVLI" and rec.get("category") == "ARMO"):

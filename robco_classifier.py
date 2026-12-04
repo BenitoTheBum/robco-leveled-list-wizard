@@ -341,6 +341,7 @@ def route_record_to_pools(rec: dict, plugin_name: str = "", mod_folder: str = ""
     if fac == "Minutemen": return ["Fallout4.esm|0x001BF0C2"]
     if fac == "Railroad": return ["Fallout4.esm|0x0018330D"]
     if fac == "ChildrenOfAtom": return ["Fallout4.esm|0x0002FB87"]
+    if "radscorpion" in f"{blob} {plugin_name}".lower(): return ["Fallout4.esm|0x00020B87"]
     if "glowing" in blob: return ["Fallout4.esm|0x000D39EE"]
     if any(k in f'{blob} {plugin_name}'.lower() for k in ("ghoul", "feral")): return ["Fallout4.esm|0x001FDE64" if is_boss else "Fallout4.esm|0x000758AE"]
     return ["Fallout4.esm|0x00022E48"]

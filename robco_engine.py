@@ -659,8 +659,21 @@ def suggest_targets_heuristic(parsed: dict, counts: dict, open_plugins: set = No
             if tier["tier"] == "late" or (tier["tier"] == "mid" and best_tier == "early"):
                 best_tier = tier["tier"]
 
-    lvl = min(levels) if levels else 1
-    chg = min(chances) if chances else 0
+    lvlo_lvls = [x for x in parsed.get("lvlo_levels", []) if isinstance(x, int) and x > 0]
+    high_parents = {"fallout4.esm|0x0005f42f", "fallout4.esm|0x00232869", "fallout4.esm|0x000fd3a0",
+                    "fallout4.esm|0x00247551", "fallout4.esm|0x00160157", "fallout4.esm|0x00160156",
+                    "fallout4.esm|0x000673af", "fallout4.esm|0x000df24a", "fallout4.esm|0x00247556"}
+    has_boss_parent = any(p.lower() in high_parents for plist in parent_lls.values() for p in plist)
+
+    if lvlo_lvls:
+        lvl = max(1, min(100, min(lvlo_lvls)))
+        chg = 0 if lvl < 15 else (25 if lvl < 30 else 50)
+        best_tier = "early" if lvl < 15 else ("mid" if lvl < 30 else "late")
+    elif has_boss_parent and (not levels or min(levels) < 15):
+        lvl, chg, best_tier = 15, 25, "mid"
+    else:
+        lvl = min(levels) if levels else 1
+        chg = min(chances) if chances else 0
     return {
         "targets": agg_targets,
         "per_item_targets": per_item,
@@ -845,7 +858,7 @@ def write_robco_ini(
                             if a_fid and a_cnt > 0:
                                 m_part, _, f_part = a_fid.lower().partition("|")
                                 norm_a = f"{m_part}|0x{int(f_part, 16):08x}" if f_part.startswith("0x") else a_fid.lower()
-                                if norm_a not in _COMMON_VANILLA_AMMOS:
+                                if norm_a not in {x.lower() for x in _COMMON_VANILLA_AMMOS} | {"fallout4.esm|0x0001f279"}:
                                     _bundled_ammos.add((a_fid, max(1, lvl + global_offset), a_cnt))
 
     for a_fid, a_lvl, a_cnt in sorted(_bundled_ammos):
